@@ -69,6 +69,11 @@ fi
 javac -encoding UTF-8 -cp "build/deps/json.jar:$ANDROID_JAR" -d build/test/classes \
   $SRC/CommandParser.java $SRC/Agent.java $SRC/Shell.java $SRC/OpLog.java $SRC/FileChannel.java \
   ai-agent-test/src/TestMain.java
+# CI 无免密 su（本地 root 环境 su 直通）：垫片把 su 转发到 sh，测 Shell 逻辑本身
+mkdir -p build/fakebin
+printf '#!/bin/sh\nexec /bin/sh "$@"\n' > build/fakebin/su
+chmod +x build/fakebin/su
+export PATH="$PWD/build/fakebin:$PATH"
 LANG=C.UTF-8 java -Xmx512m -Dfile.encoding=UTF-8 \
   -cp "build/test/classes:build/deps/json.jar:$ANDROID_JAR" TestMain
 mkdir -p build/test/full
