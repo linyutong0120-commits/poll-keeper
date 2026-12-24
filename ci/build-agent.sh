@@ -2,19 +2,38 @@
 # CI 内构建 AI 智能体 APK（与本地 build.sh 同流程，差异：SDK 路径取 CI 环境、
 # libxposed-api 从 Maven Central 下载、签名用 CI 现场生成的 debug keystore，
 # 不使用本地 agent.keystore——其密码不进公开仓库）。
-set -euo pipefail
-cd "$(dirname "$0")/.."
-SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-BT="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"
-# 选最高已装平台（CI 预装 android-34/35/36 等）
-PLATFORM="$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)"
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+mkdir -p artifacts
+exec > >(tee artifacts/build-agent.log) 2>&1
+trap 'MSG=$(tail -40 artifacts/build-agent.log | sed "s/%/%25/g" | awk "{printf \"%s%%0A\", \$0}"); echo "::error title=构建APK失败::$MSG"' ERR
+set -ex
+for d in /usr/lib/jvm/temurin-17-jdk-amd64 /usr/lib/jvm/java-17-openjdk-amd64 "${JAVA_HOME_17_X64:-}"; do
+  if [ -n "${d:-}" ] && [ -x "$d/bin/javac" ]; then export JAVA_HOME="$d"; export PATH="$d/bin:$PATH"; break; fi
+done
+SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+for d in "$SDK" /usr/local/lib/android/sdk "$HOME/Android/Sdk"; do
+  if [ -n "$d" ] && [ -d "$d/platforms" ]; then SDK="$d"; break; fi
+done
+BT="$(ls -d "$SDK"/build-tools/[0-9]* | grep -v rc | sort -V | tail -1)"
+PLATFORM=""
+for v in android-34 android-35 android-36; do
+  if [ -f "$SDK/platforms/$v/android.jar" ]; then PLATFORM="$SDK/platforms/$v"; break; fi
+done
 ANDROID_JAR="$PLATFORM/android.jar"
 echo "build-tools=$BT platform=$PLATFORM"
 
 mkdir -p build/deps
 if [ ! -f build/deps/libxposed-api.jar ]; then
-  curl -fsSL -o build/deps/libxposed-api.aar \
-    https://repo1.maven.org/maven2/io/github/libxposed/api/101.0.0/api-101.0.0.aar
+  ok=0
+  for base in https://maven-central.storage-download.googleapis.com/maven2 \
+              https://repo.maven.apache.org/maven2 \
+              https://repo1.maven.org/maven2 \
+              https://maven.aliyun.com/repository/public; do
+    if curl -fsSL --retry 2 --retry-delay 3 -o build/deps/libxposed-api.aar \
+      "$base/io/github/libxposed/api/101.0.0/api-101.0.0.aar"; then ok=1; break; fi
+  done
+  test "$ok" = 1
   (cd build/deps && unzip -o -q libxposed-api.aar classes.jar && mv classes.jar libxposed-api.jar)
 fi
 

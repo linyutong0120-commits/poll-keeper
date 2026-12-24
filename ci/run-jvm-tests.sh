@@ -30,7 +30,13 @@ for d in "$SDK" /usr/local/lib/android/sdk "$HOME/Android/Sdk"; do
 done
 echo "SDK=$SDK"
 ls "$SDK/platforms" || true
-PLATFORM="$(ls -d "$SDK"/platforms/android-* 2>/dev/null | sort -V | tail -1 || true)"
+PLATFORM=""
+for v in android-34 android-35 android-36; do
+  if [ -f "$SDK/platforms/$v/android.jar" ]; then PLATFORM="$SDK/platforms/$v"; break; fi
+done
+if [ -z "$PLATFORM" ]; then
+  PLATFORM="$(ls -d "$SDK"/platforms/android-[0-9]* 2>/dev/null | grep -v beta | sort -V | tail -1 || true)"
+fi
 if [ -z "$PLATFORM" ]; then
   echo "无 platform，尝试 sdkmanager 安装 android-34"
   yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" || true
@@ -41,13 +47,23 @@ echo "ANDROID_JAR=$ANDROID_JAR"
 test -f "$ANDROID_JAR"
 SRC=ai-agent-app/src/main/java/com/socute/aiagent
 mkdir -p build/deps build/test/classes
+# Maven Central 对 runner IP 限流 429，多镜像兜底
+fetch() { # $1=输出 $2=仓库相对路径
+  local out="$1" rel="$2" base
+  for base in https://maven-central.storage-download.googleapis.com/maven2 \
+              https://repo.maven.apache.org/maven2 \
+              https://repo1.maven.org/maven2 \
+              https://maven.aliyun.com/repository/public; do
+    echo "fetch $base/$rel"
+    if curl -fsSL --retry 2 --retry-delay 3 -o "$out" "$base/$rel"; then return 0; fi
+  done
+  return 1
+}
 if [ ! -f build/deps/json.jar ]; then
-  curl -fsSL --retry 3 --retry-delay 5 -o build/deps/json.jar \
-    https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+  fetch build/deps/json.jar org/json/json/20240303/json-20240303.jar
 fi
 if [ ! -f build/deps/libxposed-api.jar ]; then
-  curl -fsSL --retry 3 --retry-delay 5 -o build/deps/libxposed-api.aar \
-    https://repo1.maven.org/maven2/io/github/libxposed/api/101.0.0/api-101.0.0.aar
+  fetch build/deps/libxposed-api.aar io/github/libxposed/api/101.0.0/api-101.0.0.aar
   (cd build/deps && unzip -o -q libxposed-api.aar classes.jar && mv classes.jar libxposed-api.jar)
 fi
 javac -encoding UTF-8 -cp "build/deps/json.jar:$ANDROID_JAR" -d build/test/classes \
