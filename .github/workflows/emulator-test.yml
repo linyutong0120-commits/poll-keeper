@@ -1,0 +1,72 @@
+name: 安卓模拟器测试（真实豆包）
+
+on:
+  workflow_dispatch:
+    inputs:
+      doubao_apk_url:
+        description: "真实豆包 APK 直链（留空则用仓库变量 DOUBAO_APK_URL；都没有则跳过豆包安装）"
+        required: false
+        type: string
+  push:
+    paths:
+      - "ai-agent-app/**"
+      - "ai-agent-test/**"
+      - "ci/**"
+      - ".github/workflows/emulator-test.yml"
+
+jobs:
+  emulator-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DOUBAO_APK_URL: ${{ inputs.doubao_apk_url || vars.DOUBAO_APK_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 启用 KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: JVM 单测（50 项）
+        run: bash ci/run-jvm-tests.sh
+      - name: 构建 AI 智能体 APK
+        run: bash ci/build-agent.sh
+      - name: 缓存 AVD
+        uses: actions/cache@v4
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-api34-google_apis-x86_64
+      - name: 创建 AVD 快照（仅缓存未命中时）
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "AVD 已创建并生成快照"
+      - name: 模拟器内测试（装智能体 + 真实豆包 + 文件通道）
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          disable-animations: true
+          script: bash ci/emulator-test.sh
+      - name: 上传截图与日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-test-artifacts
+          path: artifacts/
+          if-no-files-found: ignore
