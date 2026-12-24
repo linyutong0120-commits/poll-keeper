@@ -1,0 +1,60 @@
+#!/bin/bash
+# CI 内构建 AI 智能体 APK（与本地 build.sh 同流程，差异：SDK 路径取 CI 环境、
+# libxposed-api 从 Maven Central 下载、签名用 CI 现场生成的 debug keystore，
+# 不使用本地 agent.keystore——其密码不进公开仓库）。
+set -euo pipefail
+cd "$(dirname "$0")/.."
+SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+BT="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"
+# 选最高已装平台（CI 预装 android-34/35/36 等）
+PLATFORM="$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)"
+ANDROID_JAR="$PLATFORM/android.jar"
+echo "build-tools=$BT platform=$PLATFORM"
+
+mkdir -p build/deps
+if [ ! -f build/deps/libxposed-api.jar ]; then
+  curl -fsSL -o build/deps/libxposed-api.aar \
+    https://repo1.maven.org/maven2/io/github/libxposed/api/101.0.0/api-101.0.0.aar
+  (cd build/deps && unzip -o -q libxposed-api.aar classes.jar && mv classes.jar libxposed-api.jar)
+fi
+
+rm -rf build/agent && mkdir -p build/agent/gen build/agent/classes build/agent/dex
+$BT/aapt2 compile --dir ai-agent-app/src/main/res -o build/agent/res.zip
+$BT/aapt2 link -o build/agent/unsigned.apk -I "$ANDROID_JAR" \
+  --manifest ai-agent-app/src/main/AndroidManifest.xml \
+  -A ai-agent-app/src/main/assets \
+  --java build/agent/gen \
+  --min-sdk-version 26 --target-sdk-version 34 \
+  --version-code 16 --version-name 2.5 \
+  build/agent/res.zip
+find ai-agent-app/src/main/java build/agent/gen -name '*.java' > build/agent/sources.txt
+javac -encoding UTF-8 -source 17 -target 17 \
+  -cp "$ANDROID_JAR:build/deps/libxposed-api.jar" \
+  -d build/agent/classes @build/agent/sources.txt
+$BT/d8 --lib "$ANDROID_JAR" --min-api 26 --output build/agent/dex \
+  $(find build/agent/classes -name '*.class')
+mkdir -p build/agent/META-INF/xposed
+cp ai-agent-app/src/main/assets/META-INF/xposed/* build/agent/META-INF/xposed/
+(cd build/agent && zip -q unsigned.apk dex/classes.dex \
+  META-INF/xposed/module.prop META-INF/xposed/scope.list META-INF/xposed/java_init.list)
+python3 - <<'PY'
+import zipfile
+src='build/agent/unsigned.apk'; dst='build/agent/withdex.apk'
+with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst,'w') as zout:
+    for item in zin.infolist():
+        data = zin.read(item.filename)
+        name = 'classes.dex' if item.filename=='dex/classes.dex' else item.filename
+        zi = zipfile.ZipInfo(name)
+        zi.compress_type = zipfile.ZIP_STORED if name=='resources.arsc' else zipfile.ZIP_DEFLATED
+        zout.writestr(zi, data)
+PY
+$BT/zipalign -f 4 build/agent/withdex.apk build/agent/aligned.apk
+if [ ! -f build/debug.keystore ]; then
+  keytool -genkeypair -keystore build/debug.keystore -storepass android \
+    -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 \
+    -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+fi
+$BT/apksigner sign --ks build/debug.keystore --ks-pass pass:android \
+  --key-pass pass:android --out build/ai-agent-lsp-ci.apk build/agent/aligned.apk
+$BT/zipalign -c 4 build/ai-agent-lsp-ci.apk && echo "agent apk align-ok"
+ls -la build/ai-agent-lsp-ci.apk
