@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>轮询守护通用版</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; padding:20px 16px 32px; font-family: system-ui, sans-serif;
+         background: linear-gradient(160deg,#1e293b,#0f172a); color:#e2e8f0; min-height:100vh; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { color:#94a3b8; font-size:13px; margin-bottom:18px; }
+  .card { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12);
+          border-radius:16px; padding:16px; margin-bottom:14px; }
+  .row { display:flex; justify-content:space-between; padding:6px 0; font-size:14px; }
+  .k { color:#94a3b8; } .v { font-weight:600; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; background:#64748b; }
+  .dot.on { background:#4ade80; } .dot.off { background:#f87171; }
+  label { display:block; font-size:13px; color:#94a3b8; margin:12px 0 6px; }
+  input { width:100%; padding:11px 12px; border-radius:10px; border:1px solid rgba(255,255,255,.2);
+          background:rgba(0,0,0,.3); color:#f1f5f9; font-size:14px; }
+  button { width:100%; padding:12px; border:0; border-radius:12px; font-size:15px;
+           font-weight:600; color:#fff; margin-top:12px; }
+  .b-save { background:linear-gradient(135deg,#6366f1,#8b5cf6); }
+  .b-start { background:linear-gradient(135deg,#22c55e,#16a34a); }
+  .b-stop { background:linear-gradient(135deg,#64748b,#334155); }
+  .warn { color:#fbbf24; font-size:13px; line-height:1.6; }
+  pre { white-space:pre-wrap; word-break:break-all; font-size:11px; color:#cbd5e1;
+        max-height:220px; overflow:auto; margin:0; }
+</style>
+</head>
+<body>
+<h1>轮询守护通用版</h1>
+<div class="sub">每秒向自己的桥接服务器取指令以 root 执行</div>
+
+<div class="card">
+  <div class="row"><span class="k">状态</span><span class="v"><span class="dot" id="dot"></span><span id="state">-</span></span></div>
+  <div class="row"><span class="k">进程 PID</span><span class="v" id="pid">-</span></div>
+  <div class="row"><span class="k">配置</span><span class="v" id="cfg">-</span></div>
+</div>
+
+<div class="card">
+  <label>服务器地址（https:// 开头，不要带路径）</label>
+  <input id="base" placeholder="https://your-server.example.com" autocomplete="off">
+  <label>令牌（自己生成的随机串，至少 24 位）</label>
+  <input id="token" placeholder="粘贴你的令牌" autocomplete="off">
+  <button class="b-save" id="btnSave">保存配置</button>
+  <div class="warn" style="margin-top:12px">警告：本模块等于把 root 远程控制权交给令牌持有者。只填自己的服务器和令牌，不要填别人给的。</div>
+</div>
+
+<div class="card">
+  <button class="b-start" id="btnStart">启动轮询</button>
+  <button class="b-stop" id="btnStop">停止轮询</button>
+</div>
+
+<div class="card"><pre id="log">日志加载中…</pre></div>
+
+<script>
+  var MOD = "/data/adb/modules/poll_keeper_generic";
+  var STOP = "/data/adb/poll-keeper.stop";
+  function exec(cmd) {
+    return new Promise(function (resolve) {
+      try {
+        if (window.ksu && typeof ksu.exec === "function") {
+          var r = ksu.exec(cmd);
+          if (r && typeof r.then === "function") { r.then(function(x){ resolve(String(x||"")); }, function(){ resolve(""); }); }
+          else resolve(String(r || ""));
+        } else resolve("");
+      } catch (e) { resolve(""); }
+    });
+  }
+  function toast(m){ try{ if(window.ksu && ksu.toast) ksu.toast(m); }catch(e){} }
+  async function refresh() {
+    var out = await exec(
+      'pid=$(cat ' + MOD + '/poll.pid 2>/dev/null); ' +
+      'alive=0; [ -n "$pid" ] && [ -r /proc/$pid/cmdline ] && grep -qa poll_keeper_generic /proc/$pid/cmdline && alive=1; ' +
+      'stop=0; [ -f ' + STOP + ' ] && stop=1; ' +
+      'base=$(sed -n "s/^BASE=//p" ' + MOD + '/config 2>/dev/null | head -1); ' +
+      'tok=0; grep -q "^TOKEN=." ' + MOD + '/config 2>/dev/null && tok=1; ' +
+      'echo "$alive|$pid|$stop|$tok|$base"');
+    var p = out.trim().split("|");
+    var alive = p[0] === "1", pid = p[1] || "-", stop = p[2] === "1", tok = p[3] === "1", base = p[4] || "";
+    document.getElementById("dot").className = "dot " + (alive && !stop ? "on" : "off");
+    document.getElementById("state").textContent = !window.ksu ? "请在模块管理器里打开" : stop ? "已停止" : alive ? "运行中" : "未运行";
+    document.getElementById("pid").textContent = pid;
+    document.getElementById("cfg").textContent = (base && tok) ? "已填写" : "未填写完整";
+    var baseInput = document.getElementById("base");
+    if (base && !baseInput.value) baseInput.value = base;
+    document.getElementById("log").textContent =
+      (await exec("tail -n 60 " + MOD + "/poll.log 2>/dev/null")) || "（暂无日志）";
+  }
+  document.getElementById("btnSave").onclick = async function () {
+    var base = document.getElementById("base").value.trim().replace(/\/+$/, "");
+    var token = document.getElementById("token").value.trim();
+    if (!/^https:\/\/[A-Za-z0-9.\-]+(:[0-9]+)?$/.test(base)) { toast("服务器地址格式不对，要 https://域名"); return; }
+    if (!/^[A-Za-z0-9_\-]{24,128}$/.test(token)) { toast("令牌要 24-128 位字母数字"); return; }
+    await exec("printf 'BASE=%s\\nTOKEN=%s\\n' '" + base + "' '" + token + "' > " + MOD + "/config; chmod 600 " + MOD + "/config");
+    toast("已保存，几秒内生效");
+    refresh();
+  };
+  document.getElementById("btnStart").onclick = async function () {
+    await exec("rm -f " + STOP + "; nohup sh " + MOD + "/service.sh >/dev/null 2>&1 &");
+    toast("已启动"); setTimeout(refresh, 1500);
+  };
+  document.getElementById("btnStop").onclick = async function () {
+    await exec("touch " + STOP);
+    toast("已停止"); setTimeout(refresh, 1500);
+  };
+  refresh();
+  setInterval(refresh, 5000);
+</script>
+</body>
+</html>

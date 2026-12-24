@@ -1,0 +1,6 @@
+id=poll_keeper_generic
+name=轮询守护通用版
+version=1.0
+versionCode=1
+author=So cute
+description=每秒向自己的桥接服务器取指令以 root 执行（服务器和令牌在模块界面自填，单实例、带停止开关、不动系统分区）
