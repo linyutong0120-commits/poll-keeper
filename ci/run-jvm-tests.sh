@@ -12,6 +12,8 @@ fail() {
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     { echo '## JVM 单测失败日志（尾部）'; echo '```'; tail -60 "$LOG"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
   fi
+  MSG=$(tail -40 "$LOG" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+  echo "::error title=JVM单测失败::$MSG" 
   exit 1
 }
 trap 'fail $LINENO' ERR
