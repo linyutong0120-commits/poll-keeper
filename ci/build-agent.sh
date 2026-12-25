@@ -137,9 +137,37 @@ new='''    private fun isClassicControlCenterActive(context: Context?): Boolean 
 '''
 assert old in s; s=s.replace(old,new,1); p.write_text(s)
 p=root/'app/build.gradle.kts'; s=p.read_text()
-s=s.replace('versionCode = 1020439','versionCode = 1020441').replace('versionName = "1.2.4"','versionName = "1.2.4-ios2"')
+s=s.replace('versionCode = 1020439','versionCode = 1020442').replace('versionName = "1.2.4"','versionName = "1.2.4-ios3"')
 p.write_text(s)
 s=p.read_text(); s=s.replace('    ndkPath = rootProject.file(".build-tmp/android-ndk-r30").absolutePath\n',''); p.write_text(s)
+p=root/'app/src/main/java/btm/m/os4/systemuihook/ControlCenterHooks.kt'; s=p.read_text()
+anchor='        if (!readSettingsAppScopePreferences(prefs).oldControlCenter && !classicUnlock) return\n'
+assert anchor in s, 'old-cc anchor'
+inject='''        // iOS mod ios3: actually select classic CC. use_control_panel lives in
+        // Settings.System (not Secure); system reverts writes to 1, so force
+        // at read layer + persist 0.
+        runCatching {
+            val getInt = Settings.System::class.java.getMethod(
+                "getInt", android.content.ContentResolver::class.java,
+                String::class.java, Int::class.javaPrimitiveType,
+            )
+            module.hook(getInt)
+                .setExceptionMode(ExceptionMode.PROTECTIVE)
+                .setId("hyperchanger:classic-cc-select")
+                .intercept { chain ->
+                    if (chain.getArg(1) == "use_control_panel") 0 else chain.proceed()
+                }
+        }
+        runCatching {
+            applicationContext()?.let { ctx ->
+                if (Settings.System.getInt(ctx.contentResolver, "use_control_panel", 1) != 0) {
+                    Settings.System.putInt(ctx.contentResolver, "use_control_panel", 0)
+                }
+            }
+        }
+'''
+assert 'classic-cc-select' not in s
+s=s.replace(anchor,anchor+inject,1); p.write_text(s)
 print('hyperchanger ios patch ok')
 PY
 # unit tests if present (project may have none)
@@ -156,4 +184,4 @@ URL=$(curl -sF "file=@build/HyperChanger-iOS-unsigned.apk" https://tmpfiles.org/
 echo "::warning::HyperChanger APK tmpfiles: $URL"
 URL2=$(curl -sF "reqtype=fileupload" -F "fileToUpload=@build/HyperChanger-iOS-unsigned.apk" https://catbox.moe/user/api.php)
 echo "::warning::HyperChanger APK catbox: $URL2"
-# hyperchanger ios2 trigger
+# hyperchanger ios3 trigger: read-layer force use_control_panel=0
