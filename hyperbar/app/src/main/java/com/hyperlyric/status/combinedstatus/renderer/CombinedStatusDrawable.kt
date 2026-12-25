@@ -783,10 +783,9 @@ internal class CombinedStatusDrawable : Drawable() {
         val boltThickK = config.boltStroke / 100f
         val bodyW = 180f * s
         val pct = state.battery.coerceIn(0, 100)
-        val fillColor = batteryColor
-        val coloredStatus = config.statusColors && fillColor != tint
-        val trackColor = if (coloredStatus && darkBg) fillColor else tint
-        val effectiveTrackAlpha = if (coloredStatus) (if (darkBg) 0.34f else 0.28f) else trackAlpha
+        // Solid opaque battery (mod ios2): no translucent haze anywhere.
+        val fillColor = batteryColor or 0xFF000000.toInt()
+        val trackColor = if (darkBg) 0xFF3A3A3C.toInt() else 0xFFD1D1D6.toInt()
         val digitColor = if (isBrightColor(fillColor)) 0xFF0B0D14.toInt() else Color.WHITE
 
         val batSave = save()
@@ -798,7 +797,7 @@ internal class CombinedStatusDrawable : Drawable() {
         val frameInset = 7f * s
         val clipSave = save()
         clipPath(iosBatteryBody)
-        pen(trackColor, alpha = effectiveTrackAlpha * 0.55f)
+        pen(trackColor)
         drawRect(0f, 0f, bodyW, 100f, paint)
         if (pct > 0) {
             pen(fillColor)
@@ -810,7 +809,7 @@ internal class CombinedStatusDrawable : Drawable() {
             )
         }
         restoreToCount(clipSave)
-        pen(tint, stroke = 7f * s, alpha = 0.45f)
+        pen(tint or 0xFF000000.toInt(), stroke = 8f * s)
         drawPath(iosBatteryBody, paint)
 
         val showDigits = config.numbers
@@ -847,11 +846,7 @@ internal class CombinedStatusDrawable : Drawable() {
             restoreToCount(bSave)
         }
 
-        if (pct >= 100) {
-            pen(fillColor)
-        } else {
-            pen(tint, alpha = trackAlpha)
-        }
+        pen(if (pct >= 100) fillColor else tint or 0xFF000000.toInt())
         drawPath(iosBatteryCap, paint)
         restoreToCount(batSave)
     }
