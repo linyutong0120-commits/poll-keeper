@@ -77,3 +77,14 @@ $BT/apksigner sign --ks build/debug.keystore --ks-pass pass:android \
   --key-pass pass:android --out build/ai-agent-lsp-ci.apk build/agent/aligned.apk
 $BT/zipalign -c 4 build/ai-agent-lsp-ci.apk && echo "agent apk align-ok"
 ls -la build/ai-agent-lsp-ci.apk
+
+echo "== HyperBar iOS mod: unit tests x3 + assembleRelease =="
+if [ -d hyperbar ]; then
+  if [ ! -x /tmp/gradle-8.7/bin/gradle ]; then curl -sL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.7-bin.zip && unzip -q -o /tmp/gradle.zip -d /tmp; fi
+  (cd hyperbar && for i in 1 2 3; do echo "-- unit test round $i"; /tmp/gradle-8.7/bin/gradle --no-daemon testDebugUnitTest; done)
+  (cd hyperbar && /tmp/gradle-8.7/bin/gradle --no-daemon assembleRelease)
+  mkdir -p artifacts build
+  cp hyperbar/app/build/outputs/apk/release/*.apk build/HyperBar-iOS.apk
+  cp build/HyperBar-iOS.apk artifacts/HyperBar-iOS.apk
+  ls -l build/HyperBar-iOS.apk
+fi

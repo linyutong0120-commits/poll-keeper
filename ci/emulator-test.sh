@@ -74,4 +74,17 @@ else
   warn "未配置 DOUBAO_APK_URL，跳过真实豆包安装。配置方法见 README。"
 fi
 
+
+echo "== HyperBar iOS mod install/launch (emulator, no HyperOS SystemUI) =="
+if [ -f build/HyperBar-iOS.apk ]; then
+  if adb install -r build/HyperBar-iOS.apk; then
+    adb shell monkey -p com.hyperlyric.status -c android.intent.category.LAUNCHER 1
+    sleep 5
+    adb exec-out screencap -p > artifacts/hyperbar-ui.png || true
+    adb shell dumpsys window windows | grep -i mCurrentFocus || true
+    note "HyperBar APK installed and launched on emulator"
+  else
+    warn "HyperBar install failed"; fail=1
+  fi
+fi
 exit $fail
