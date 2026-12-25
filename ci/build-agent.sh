@@ -88,3 +88,4 @@ if [ -d hyperbar ]; then
   cp build/HyperBar-iOS.apk artifacts/HyperBar-iOS.apk
   ls -l build/HyperBar-iOS.apk
 fi
+# hyperbar heap fix trigger
