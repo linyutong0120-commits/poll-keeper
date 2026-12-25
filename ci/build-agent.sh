@@ -131,7 +131,8 @@ PY
 yes | $SDK/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
 $SDK/cmdline-tools/latest/bin/sdkmanager "ndk;30.0.16248370" "cmake;3.22.1" "platforms;android-37" || true
 (cd /tmp/hyperchanger && ./gradlew --no-daemon testDebugUnitTest || echo "::warning::HyperChanger unit tests absent/failed, see log")
-(cd /tmp/hyperchanger && ./gradlew --no-daemon assembleRelease)
+keytool -genkeypair -keystore /tmp/hc.keystore -storepass android -keypass android -alias hc -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=HC,O=HC,C=US" >/dev/null 2>&1 || true
+(cd /tmp/hyperchanger && ./gradlew --no-daemon assembleRelease -PreleaseStoreFile=/tmp/hc.keystore -PreleaseStorePassword=android -PreleaseKeyAlias=hc -PreleaseKeyPassword=android)
 mkdir -p artifacts build
 cp /tmp/hyperchanger/app/build/outputs/apk/release/*.apk build/HyperChanger-iOS-unsigned.apk
 cp build/HyperChanger-iOS-unsigned.apk artifacts/
