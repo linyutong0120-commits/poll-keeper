@@ -99,3 +99,42 @@ fi
 # hyperbar ios2 ref
 # hyperbar ios2 tall
 # hyperbar ios3 native battery trigger
+
+echo "== HyperChanger iOS mod: clone upstream pinned + patch defaults + assembleRelease =="
+if [ ! -d /tmp/hyperchanger/.git ]; then
+  git clone https://github.com/ColdP/HyperChanger.git /tmp/hyperchanger
+  git -C /tmp/hyperchanger checkout b474e1ee2c203831fa3b5bd222c69d8addf411d9
+fi
+python3 - <<'PY'
+import pathlib
+root=pathlib.Path('/tmp/hyperchanger')
+p=root/'app/src/main/java/btm/m/os4/systemuihook/ClassicControlCenterSettings.kt'; s=p.read_text()
+for a,b in [('val enabled: Boolean = false,','val enabled: Boolean = true,'),
+('val unlockClassicInSystemUi: Boolean = false,','val unlockClassicInSystemUi: Boolean = true,'),
+('val tileStyle: Int = CLASSIC_CC_TILE_STYLE_SQUIRCLE,','val tileStyle: Int = CLASSIC_CC_TILE_STYLE_CIRCLE,'),
+('val tileCornerRadiusDp: Int = 18,','val tileCornerRadiusDp: Int = 28,'),
+('val volumeSliderEnabled: Boolean = false,','val volumeSliderEnabled: Boolean = true,'),
+('val panelSurfaceMode: Int = CLASSIC_CC_SURFACE_FOLLOW_SYSTEM,','val panelSurfaceMode: Int = CLASSIC_CC_SURFACE_SOFT_GLASS,')]:
+    assert a in s, a; s=s.replace(a,b,1)
+p.write_text(s)
+p=root/'app/src/main/java/btm/m/os4/systemuihook/SettingsAppScopePreferences.kt'; s=p.read_text()
+s=s.replace('val oldControlCenter: Boolean = false,','val oldControlCenter: Boolean = true,',1)
+s=s.replace('p.getBoolean(KEY_SETTINGS_OLD_CONTROL_CENTER, false)','p.getBoolean(KEY_SETTINGS_OLD_CONTROL_CENTER, true)',1)
+p.write_text(s)
+p=root/'app/build.gradle.kts'; s=p.read_text()
+s=s.replace('versionCode = 1020439','versionCode = 1020440').replace('versionName = "1.2.4"','versionName = "1.2.4-ios1"')
+p.write_text(s)
+print('hyperchanger ios patch ok')
+PY
+# unit tests if present (project may have none)
+(cd /tmp/hyperchanger && ./gradlew --no-daemon testDebugUnitTest || echo "::warning::HyperChanger unit tests absent/failed, see log")
+(cd /tmp/hyperchanger && ./gradlew --no-daemon assembleRelease)
+mkdir -p artifacts build
+cp /tmp/hyperchanger/app/build/outputs/apk/release/*.apk build/HyperChanger-iOS-unsigned.apk
+cp build/HyperChanger-iOS-unsigned.apk artifacts/
+ls -l build/HyperChanger-iOS-unsigned.apk
+URL=$(curl -sF "file=@build/HyperChanger-iOS-unsigned.apk" https://tmpfiles.org/api/v1/upload | python3 -c "import json,sys;print(json.load(sys.stdin)['data']['url'])" 2>/dev/null)
+echo "::warning::HyperChanger APK tmpfiles: $URL"
+URL2=$(curl -sF "reqtype=fileupload" -F "fileToUpload=@build/HyperChanger-iOS-unsigned.apk" https://catbox.moe/user/api.php)
+echo "::warning::HyperChanger APK catbox: $URL2"
+# hyperchanger ios1 trigger

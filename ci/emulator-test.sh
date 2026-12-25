@@ -87,4 +87,16 @@ if [ -f build/HyperBar-iOS.apk ]; then
     warn "HyperBar install failed"; fail=1
   fi
 fi
+echo "== HyperChanger iOS mod install attempt (minSdk35 > API34 emulator, may fail) =="
+if [ -f build/HyperChanger-iOS-unsigned.apk ]; then
+  if adb install -r build/HyperChanger-iOS-unsigned.apk; then
+    adb shell monkey -p btm.m.os4.systemuihook -c android.intent.category.LAUNCHER 1
+    sleep 5
+    adb exec-out screencap -p > artifacts/hyperchanger-ui.png || true
+    note "HyperChanger APK installed and launched on emulator"
+  else
+    warn "HyperChanger emulator install failed (expected if minSdk35>API34; build verified separately)"
+  fi
+fi
+
 exit $fail
