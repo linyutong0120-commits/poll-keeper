@@ -124,9 +124,12 @@ p.write_text(s)
 p=root/'app/build.gradle.kts'; s=p.read_text()
 s=s.replace('versionCode = 1020439','versionCode = 1020440').replace('versionName = "1.2.4"','versionName = "1.2.4-ios1"')
 p.write_text(s)
+s=p.read_text(); s=s.replace('    ndkPath = rootProject.file(".build-tmp/android-ndk-r30").absolutePath\n',''); p.write_text(s)
 print('hyperchanger ios patch ok')
 PY
 # unit tests if present (project may have none)
+yes | $SDK/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
+$SDK/cmdline-tools/latest/bin/sdkmanager "ndk;30.0.16248370" "cmake;3.22.1" "platforms;android-37" || true
 (cd /tmp/hyperchanger && ./gradlew --no-daemon testDebugUnitTest || echo "::warning::HyperChanger unit tests absent/failed, see log")
 (cd /tmp/hyperchanger && ./gradlew --no-daemon assembleRelease)
 mkdir -p artifacts build
