@@ -785,7 +785,8 @@ internal class CombinedStatusDrawable : Drawable() {
         val pct = state.battery.coerceIn(0, 100)
         // Solid opaque battery (mod ios2): no translucent haze anywhere.
         val fillColor = batteryColor or 0xFF000000.toInt()
-        val digitColor = tint or 0xFF000000.toInt()
+        val digitColor = if (darkBg) 0xFF000000.toInt() else Color.WHITE
+        val trackColor = if (darkBg) 0xFF48484A.toInt() else 0xFFD9D9DE.toInt()
 
         val batSave = save()
         translate(cursorX, 50f)
@@ -793,10 +794,11 @@ internal class CombinedStatusDrawable : Drawable() {
         translate(0f, -50f)
 
         // Classic iOS battery (mod): rounded outline frame + inset fill, instead of borderless solid.
-        val frameInset = 7f * s
+        val frameInset = 0f
         val clipSave = save()
         clipPath(iosBatteryBody)
-        // No background rectangle/track behind battery (mod ios2): empty part stays transparent.
+        pen(trackColor)
+        drawPath(iosBatteryBody, paint)
         if (pct > 0) {
             pen(fillColor)
             val fillW = (bodyW - frameInset * 2) * pct / 100f
@@ -807,8 +809,6 @@ internal class CombinedStatusDrawable : Drawable() {
             )
         }
         restoreToCount(clipSave)
-        pen(tint or 0xFF000000.toInt(), stroke = 8f * s)
-        drawPath(iosBatteryBody, paint)
 
         val showDigits = config.numbers
         if (showDigits) {
@@ -823,7 +823,7 @@ internal class CombinedStatusDrawable : Drawable() {
             val boltExtra = (boltK * boltThickK - 1f).coerceAtLeast(0f)
             val textX = if (charging) bodyW * (0.435f - boltExtra * 0.055f) else bodyW * 0.5f
             val textLimit = if (charging) bodyW * (0.58f - boltExtra * 0.12f) else bodyW * 0.78f
-            label(digits, textX, 51f, digitSize, digitColor, textLimit, config.textWeight)
+            label(digits, textX, 51f, digitSize, digitColor, textLimit, 800)
             if (charging) {
                 val boltX = bodyW * (if (threeDigits) 0.84f else 0.815f)
                 val bScale = (if (threeDigits) 0.82f else 0.96f) * boltK
@@ -844,7 +844,7 @@ internal class CombinedStatusDrawable : Drawable() {
             restoreToCount(bSave)
         }
 
-        pen(if (pct >= 100) fillColor else tint or 0xFF000000.toInt())
+        pen(trackColor)
         drawPath(iosBatteryCap, paint)
         restoreToCount(batSave)
     }
