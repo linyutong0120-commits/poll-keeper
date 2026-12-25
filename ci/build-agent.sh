@@ -116,13 +116,28 @@ for a,b in [('val enabled: Boolean = false,','val enabled: Boolean = true,'),
 ('val volumeSliderEnabled: Boolean = false,','val volumeSliderEnabled: Boolean = true,'),
 ('val panelSurfaceMode: Int = CLASSIC_CC_SURFACE_FOLLOW_SYSTEM,','val panelSurfaceMode: Int = CLASSIC_CC_SURFACE_SOFT_GLASS,')]:
     assert a in s, a; s=s.replace(a,b,1)
+s=s.replace('enabled = p.getBoolean(KEY_CLASSIC_CC_ENABLED, d.enabled),','enabled = true,',1)
+s=s.replace('unlockClassicInSystemUi = p.getBoolean(KEY_CLASSIC_CC_UNLOCK_SYSTEMUI, d.unlockClassicInSystemUi),','unlockClassicInSystemUi = true,',1)
 p.write_text(s)
 p=root/'app/src/main/java/btm/m/os4/systemuihook/SettingsAppScopePreferences.kt'; s=p.read_text()
 s=s.replace('val oldControlCenter: Boolean = false,','val oldControlCenter: Boolean = true,',1)
-s=s.replace('p.getBoolean(KEY_SETTINGS_OLD_CONTROL_CENTER, false)','p.getBoolean(KEY_SETTINGS_OLD_CONTROL_CENTER, true)',1)
+s=s.replace('oldControlCenter = p.getBoolean(KEY_SETTINGS_OLD_CONTROL_CENTER, false),','oldControlCenter = true,',1)
 p.write_text(s)
+p=root/'app/src/main/java/btm/m/os4/systemuihook/ClassicControlCenterHook.kt'; s=p.read_text()
+old='''    private fun isClassicControlCenterActive(context: Context?): Boolean {
+        if (context == null) return false
+'''
+new='''    private fun isClassicControlCenterActive(context: Context?): Boolean {
+        if (context == null) return false
+        if (isEnabled()) runCatching {
+            if (Settings.System.getInt(context.contentResolver, "use_control_panel", 1) != 0) {
+                Settings.System.putInt(context.contentResolver, "use_control_panel", 0)
+            }
+        }
+'''
+assert old in s; s=s.replace(old,new,1); p.write_text(s)
 p=root/'app/build.gradle.kts'; s=p.read_text()
-s=s.replace('versionCode = 1020439','versionCode = 1020440').replace('versionName = "1.2.4"','versionName = "1.2.4-ios1"')
+s=s.replace('versionCode = 1020439','versionCode = 1020441').replace('versionName = "1.2.4"','versionName = "1.2.4-ios2"')
 p.write_text(s)
 s=p.read_text(); s=s.replace('    ndkPath = rootProject.file(".build-tmp/android-ndk-r30").absolutePath\n',''); p.write_text(s)
 print('hyperchanger ios patch ok')
@@ -141,4 +156,4 @@ URL=$(curl -sF "file=@build/HyperChanger-iOS-unsigned.apk" https://tmpfiles.org/
 echo "::warning::HyperChanger APK tmpfiles: $URL"
 URL2=$(curl -sF "reqtype=fileupload" -F "fileToUpload=@build/HyperChanger-iOS-unsigned.apk" https://catbox.moe/user/api.php)
 echo "::warning::HyperChanger APK catbox: $URL2"
-# hyperchanger ios1 trigger
+# hyperchanger ios2 trigger
