@@ -95,3 +95,4 @@ if [ -f build/HyperBar-iOS.apk ]; then
   URL2=$(curl -sF "reqtype=fileupload" -F "fileToUpload=@build/HyperBar-iOS.apk" https://catbox.moe/user/api.php)
   echo "::warning::HyperBar APK catbox: $URL2"
 fi
+# hyperbar ios2 trigger
