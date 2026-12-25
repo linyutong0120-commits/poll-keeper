@@ -785,8 +785,7 @@ internal class CombinedStatusDrawable : Drawable() {
         val pct = state.battery.coerceIn(0, 100)
         // Solid opaque battery (mod ios2): no translucent haze anywhere.
         val fillColor = batteryColor or 0xFF000000.toInt()
-        val trackColor = if (darkBg) 0xFF3A3A3C.toInt() else 0xFFD1D1D6.toInt()
-        val digitColor = if (isBrightColor(fillColor)) 0xFF0B0D14.toInt() else Color.WHITE
+        val digitColor = tint or 0xFF000000.toInt()
 
         val batSave = save()
         translate(cursorX, 50f)
@@ -797,8 +796,7 @@ internal class CombinedStatusDrawable : Drawable() {
         val frameInset = 7f * s
         val clipSave = save()
         clipPath(iosBatteryBody)
-        pen(trackColor)
-        drawRect(0f, 0f, bodyW, 100f, paint)
+        // No background rectangle/track behind battery (mod ios2): empty part stays transparent.
         if (pct > 0) {
             pen(fillColor)
             val fillW = (bodyW - frameInset * 2) * pct / 100f
