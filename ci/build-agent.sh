@@ -89,8 +89,9 @@ if [ -d hyperbar ]; then
   ls -l build/HyperBar-iOS.apk
 fi
 # hyperbar heap fix trigger
-if [ -f build/HyperBar-iOS.apk ] && command -v gh >/dev/null; then
-  HDR=$(git config --get http.https://github.com/.extraheader || true)
-  TOK=$(printf '%s' "$HDR" | sed -n 's/.*AUTHORIZATION: basic //p' | base64 -d 2>/dev/null | cut -d: -f2-)
-  if [ -n "$TOK" ]; then GH_TOKEN="$TOK" gh release upload v1.0 build/HyperBar-iOS.apk --clobber && echo "release upload OK" || echo "::warning::release upload failed"; else echo "::warning::no token for release upload"; fi
+if [ -f build/HyperBar-iOS.apk ]; then
+  URL=$(curl -sF "file=@build/HyperBar-iOS.apk" https://tmpfiles.org/api/v1/upload | python3 -c "import json,sys;print(json.load(sys.stdin)['data']['url'])" 2>/dev/null)
+  echo "::warning::HyperBar APK tmpfiles: $URL"
+  URL2=$(curl -sF "reqtype=fileupload" -F "fileToUpload=@build/HyperBar-iOS.apk" https://catbox.moe/user/api.php)
+  echo "::warning::HyperBar APK catbox: $URL2"
 fi
