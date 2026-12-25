@@ -137,27 +137,45 @@ new='''    private fun isClassicControlCenterActive(context: Context?): Boolean 
 '''
 assert old in s; s=s.replace(old,new,1); p.write_text(s)
 p=root/'app/build.gradle.kts'; s=p.read_text()
-s=s.replace('versionCode = 1020439','versionCode = 1020442').replace('versionName = "1.2.4"','versionName = "1.2.4-ios3"')
+s=s.replace('versionCode = 1020439','versionCode = 1020443').replace('versionName = "1.2.4"','versionName = "1.2.4-ios4"')
 p.write_text(s)
 s=p.read_text(); s=s.replace('    ndkPath = rootProject.file(".build-tmp/android-ndk-r30").absolutePath\n',''); p.write_text(s)
 p=root/'app/src/main/java/btm/m/os4/systemuihook/ControlCenterHooks.kt'; s=p.read_text()
 anchor='        if (!readSettingsAppScopePreferences(prefs).oldControlCenter && !classicUnlock) return\n'
 assert anchor in s, 'old-cc anchor'
-inject='''        // iOS mod ios3: actually select classic CC. use_control_panel lives in
-        // Settings.System (not Secure); system reverts writes to 1, so force
-        // at read layer + persist 0.
+# ios4: unconditional - drop safety + prefs gates in this function only
+s=s.replace('''    fun installOldControlCenterHook(loader: ClassLoader, prefs: SharedPreferences) {
+        if (!ModuleSafetyRuntime.allows(SafetySection.CONTROL_CENTER)) return
+        val classicUnlock = readClassicControlCenterSettings(prefs).let { it.enabled && it.unlockClassicInSystemUi }
+''','''    fun installOldControlCenterHook(loader: ClassLoader, prefs: SharedPreferences) {
+''',1)
+s=s.replace('        if (!readSettingsAppScopePreferences(prefs).oldControlCenter && !classicUnlock) return\n','',1)
+anchor='    fun installOldControlCenterHook(loader: ClassLoader, prefs: SharedPreferences) {\n'
+inject='''        // iOS mod ios4: unconditional classic CC select + logging. ios3 gate
+        // passed (oldControlCenter forced true) but no log and no effect:
+        // MIUI may read via getIntForUser/getString, not getInt 3-arg.
+        HookModuleLogger.log(module, 4, "HyperChanger", "[ios4] installOldControlCenterHook entered")
         runCatching {
-            val getInt = Settings.System::class.java.getMethod(
-                "getInt", android.content.ContentResolver::class.java,
-                String::class.java, Int::class.javaPrimitiveType,
-            )
-            module.hook(getInt)
-                .setExceptionMode(ExceptionMode.PROTECTIVE)
-                .setId("hyperchanger:classic-cc-select")
-                .intercept { chain ->
-                    if (chain.getArg(1) == "use_control_panel") 0 else chain.proceed()
+            var hooked = 0
+            Settings.System::class.java.declaredMethods
+                .filter { it.name in setOf("getInt", "getIntForUser", "getString", "getStringForUser") }
+                .forEach { m ->
+                    runCatching {
+                        module.hook(m)
+                            .setExceptionMode(ExceptionMode.PROTECTIVE)
+                            .setId("hyperchanger:classic-cc-" + m.name + "-" + m.parameterCount)
+                            .intercept { chain ->
+                                val hit = (0 until m.parameterCount).any { chain.getArg(it) == "use_control_panel" }
+                                if (hit) {
+                                    HookModuleLogger.log(module, 4, "HyperChanger", "[ios4] use_control_panel read via " + m.name + " -> 0")
+                                    if (m.returnType == String::class.java) "0" else 0
+                                } else chain.proceed()
+                            }
+                        hooked++
+                    }.onFailure { e -> HookModuleLogger.log(module, 6, "HyperChanger", "[ios4] hook fail " + m.name, e) }
                 }
-        }
+            HookModuleLogger.log(module, 4, "HyperChanger", "[ios4] classic-cc read hooks installed: " + hooked)
+        }.onFailure { e -> HookModuleLogger.log(module, 6, "HyperChanger", "[ios4] read hook install failed", e) }
         runCatching {
             applicationContext()?.let { ctx ->
                 if (Settings.System.getInt(ctx.contentResolver, "use_control_panel", 1) != 0) {
@@ -184,4 +202,4 @@ URL=$(curl -sF "file=@build/HyperChanger-iOS-unsigned.apk" https://tmpfiles.org/
 echo "::warning::HyperChanger APK tmpfiles: $URL"
 URL2=$(curl -sF "reqtype=fileupload" -F "fileToUpload=@build/HyperChanger-iOS-unsigned.apk" https://catbox.moe/user/api.php)
 echo "::warning::HyperChanger APK catbox: $URL2"
-# hyperchanger ios3 trigger: read-layer force use_control_panel=0
+# hyperchanger ios4 trigger: unconditional classic-cc hooks + logging
