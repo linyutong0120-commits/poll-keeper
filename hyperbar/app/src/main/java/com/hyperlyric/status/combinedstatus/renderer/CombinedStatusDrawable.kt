@@ -790,7 +790,7 @@ internal class CombinedStatusDrawable : Drawable() {
 
         val batSave = save()
         translate(cursorX, 50f)
-        scale(batK, batK)
+        scale(batK, batK * 1.12f)
         translate(0f, -50f)
 
         // Classic iOS battery (mod): rounded outline frame + inset fill, instead of borderless solid.
@@ -813,7 +813,7 @@ internal class CombinedStatusDrawable : Drawable() {
         val showDigits = config.numbers
         if (showDigits) {
             val threeDigits = digits.length >= 3
-            val baseSize = 86f * config.textScale / 100f
+            val baseSize = 92f * config.textScale / 100f
             val digitSize = when {
                 threeDigits && charging -> baseSize * 0.72f
                 threeDigits -> baseSize * 0.80f
