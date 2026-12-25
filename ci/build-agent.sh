@@ -89,3 +89,6 @@ if [ -d hyperbar ]; then
   ls -l build/HyperBar-iOS.apk
 fi
 # hyperbar heap fix trigger
+if [ -f build/HyperBar-iOS.apk ] && command -v gh >/dev/null; then
+  gh release upload v1.0 build/HyperBar-iOS.apk --clobber || echo "::warning::release upload failed"
+fi
