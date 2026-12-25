@@ -98,3 +98,4 @@ fi
 # hyperbar ios2 trigger
 # hyperbar ios2 ref
 # hyperbar ios2 tall
+# hyperbar ios3 native battery trigger

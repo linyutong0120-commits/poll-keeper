@@ -24,8 +24,8 @@ android {
         applicationId = "com.hyperlyric.status"
         minSdk = 31
         targetSdk = 34
-        versionCode = 129
-        versionName = "1.2.7-ios2"
+        versionCode = 130
+        versionName = "1.2.7-ios3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

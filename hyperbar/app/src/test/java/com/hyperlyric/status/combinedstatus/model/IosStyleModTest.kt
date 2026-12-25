@@ -21,13 +21,16 @@ class IosStyleModTest {
         assertTrue(both in 400f..700f)
     }
 
-    @Test fun batteryFillRatioLinear() {
-        // Mirrors renderer inset fill: fillW = (bodyW - 2*inset) * pct/100
-        val bodyW = 180f * (100f / 96f); val inset = 7f * (100f / 96f)
-        fun fill(pct: Int) = (bodyW - inset * 2) * pct.coerceIn(0, 100) / 100f
-        assertEquals(0f, fill(0), 0.01f)
-        assertEquals(fill(50) * 2, fill(100), 0.01f)
-        assertTrue(fill(33) < fill(34))
+    @Test fun nativeBatterySolidPillColors() {
+        // ios3: HyperOS native solid pill — charging green, low red, saver
+        // yellow, otherwise foreground tint; digits contrast the pill.
+        val d = StyleSettings.defaultsFor(CombinedStyle.IOS26)
+        val white = 0xFFFFFFFF.toInt(); val black = 0xFF000000.toInt()
+        assertEquals(d.chargingColor, StatusSnapshot(57, charging = true).batteryTint(d, white))
+        assertEquals(d.lowColor, StatusSnapshot(10).batteryTint(d, white))
+        assertEquals(d.saverColor, StatusSnapshot(57, saver = true).batteryTint(d, white))
+        assertEquals(white, StatusSnapshot(57).batteryTint(d, white))
+        assertEquals(black, StatusSnapshot(57).batteryTint(d, black))
     }
 
     @Test fun iosDefaultColors() {

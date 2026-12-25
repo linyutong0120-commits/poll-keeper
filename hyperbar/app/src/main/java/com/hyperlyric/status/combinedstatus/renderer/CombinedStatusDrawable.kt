@@ -783,37 +783,33 @@ internal class CombinedStatusDrawable : Drawable() {
         val boltThickK = config.boltStroke / 100f
         val bodyW = 180f * s
         val pct = state.battery.coerceIn(0, 100)
-        // Solid opaque battery (mod ios2): no translucent haze anywhere.
+        // HyperOS native battery (mod ios3): solid full pill, no proportional
+        // fill, no grey track. Charging = green pill + white digits + bolt;
+        // normal = foreground (white on dark bg / black on light) pill with
+        // contrasting digits; low = red, saver = yellow.
         val fillColor = batteryColor or 0xFF000000.toInt()
-        val digitColor = if (darkBg) 0xFF000000.toInt() else Color.WHITE
-        val trackColor = if (darkBg) 0xFF48484A.toInt() else 0xFFD9D9DE.toInt()
+        val colored = config.statusColors &&
+            (state.charging || pct <= config.lowThreshold || state.saver)
+        val digitColor = when {
+            colored && state.saver && !state.charging && pct > config.lowThreshold ->
+                0xFF000000.toInt()
+            colored -> Color.WHITE
+            darkBg -> 0xFF000000.toInt()
+            else -> Color.WHITE
+        }
 
         val batSave = save()
         translate(cursorX, 50f)
-        scale(batK, batK * 1.12f)
+        scale(batK, batK)
         translate(0f, -50f)
 
-        // Classic iOS battery (mod): rounded outline frame + inset fill, instead of borderless solid.
-        val frameInset = 0f
-        val clipSave = save()
-        clipPath(iosBatteryBody)
-        pen(trackColor)
+        pen(fillColor)
         drawPath(iosBatteryBody, paint)
-        if (pct > 0) {
-            pen(fillColor)
-            val fillW = (bodyW - frameInset * 2) * pct / 100f
-            drawRoundRect(
-                frameInset, frameInset + 2f * s,
-                frameInset + fillW, 96f * s - frameInset - 2f * s,
-                22f * s, 22f * s, paint
-            )
-        }
-        restoreToCount(clipSave)
 
         val showDigits = config.numbers
         if (showDigits) {
             val threeDigits = digits.length >= 3
-            val baseSize = 92f * config.textScale / 100f
+            val baseSize = 84f * config.textScale / 100f
             val digitSize = when {
                 threeDigits && charging -> baseSize * 0.72f
                 threeDigits -> baseSize * 0.80f
@@ -823,7 +819,7 @@ internal class CombinedStatusDrawable : Drawable() {
             val boltExtra = (boltK * boltThickK - 1f).coerceAtLeast(0f)
             val textX = if (charging) bodyW * (0.435f - boltExtra * 0.055f) else bodyW * 0.5f
             val textLimit = if (charging) bodyW * (0.58f - boltExtra * 0.12f) else bodyW * 0.78f
-            label(digits, textX, 51f, digitSize, digitColor, textLimit, 800)
+            label(digits, textX, 51f, digitSize, digitColor, textLimit, 700)
             if (charging) {
                 val boltX = bodyW * (if (threeDigits) 0.84f else 0.815f)
                 val bScale = (if (threeDigits) 0.82f else 0.96f) * boltK
@@ -844,7 +840,7 @@ internal class CombinedStatusDrawable : Drawable() {
             restoreToCount(bSave)
         }
 
-        pen(trackColor)
+        pen(fillColor)
         drawPath(iosBatteryCap, paint)
         restoreToCount(batSave)
     }
